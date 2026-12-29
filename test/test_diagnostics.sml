@@ -89,6 +89,31 @@ struct
           { logTarget = logTarget, proposalStdev = 2.4, init = [0.0], steps = 5000 }
           (SplitMix64.seed 0wxFACEFEED)
       val () = Harness.checkInt "same seed -> same accepted count" (accepted, acc2)
+
+      val () = Harness.section "vendored code: Normal.cdf and Pcg32"
+      (* expected values from Python's math.erfc *)
+      val () =
+        List.app
+          (fn (name, z, p) =>
+             Harness.check ("standard normal cdf at " ^ name)
+               (Real.abs (Stats.Normal.cdf { mu = 0.0, sigma = 1.0 } z / p - 1.0) <= 1E~12))
+          [ ("-10", ~10.0, 7.619853024160593E~24), ("-6", ~6.0, 9.865876450377014E~10)
+          , ("-2.9", ~2.9, 0.0018658133003840378), ("-2.8", ~2.8, 0.0025551303304279377)
+          , ("-1", ~1.0, 0.15865525393145705), ("0", 0.0, 0.5)
+          , ("0.5", 0.5, 0.691462461274013), ("1.96", 1.96, 0.9750021048517795)
+          , ("5", 5.0, 0.9999997133484281) ]
+      val () = Harness.check "limits at the infinities"
+                 (Real.== (Stats.Normal.cdf { mu = 0.0, sigma = 1.0 } Real.negInf, 0.0)
+                  andalso Real.== (Stats.Normal.cdf { mu = 0.0, sigma = 1.0 } Real.posInf, 1.0))
+      (* Pcg32 yields 32 bits; real01 used to read them as the low half of 64,
+         so that every draw was below 2^-32 *)
+      fun draws (0, _, acc) = acc
+        | draws (n, s, acc) =
+            let val (x, s') = Pcg32.real01 s in draws (n - 1, s', x :: acc) end
+      val us = draws (1000, Pcg32.seed 0w42, [])
+      val () = Harness.check "Pcg32.real01 fills [0,1)"
+                 (List.all (fn u => u >= 0.0 andalso u < 1.0) us
+                  andalso Real.abs (Stats.mean us - 0.5) < 0.05)
     in
       ()
     end

@@ -7,8 +7,8 @@
 
    Everything is Basis-library `real`/`int` arithmetic threaded through pure
    helpers, so results are deterministic and identical under MLton and
-   Poly/ML. The only non-elementary piece is `erf` via the Abramowitz & Stegun
-   7.1.26 rational approximation, used by the normal cdf (|error| < 1.5e-7). *)
+   Poly/ML. The only non-elementary piece is `erfc`, used by the normal
+   cdf. *)
 
 functor StatsFn (R : RANDOM) :> STATS where type rng = R.state =
 struct
@@ -99,19 +99,33 @@ struct
 
   (* ---- special functions ---- *)
 
-  (* erf via Abramowitz & Stegun 7.1.26 (|error| < 1.5e-7). *)
-  fun erf x =
-    let
-      val sign = if x < 0.0 then ~1.0 else 1.0
-      val ax = Real.abs x
-      val t = 1.0 / (1.0 + 0.3275911 * ax)
-      val poly =
-        ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t
-          - 0.284496736) * t + 0.254829592) * t
-      val y = 1.0 - poly * Math.exp (~(ax * ax))
-    in
-      sign * y
-    end
+  (* Complementary error function. Upstream takes it from sml-specfun, which is
+     not vendored here. Below 2, 1 - erf x from the series
+       erf x = 2/sqrt pi * e^(-x^2) * sum_n 2^n x^(2n+1) / (1*3*...*(2n+1));
+     from 2 on, where that would cancel, the continued fraction
+       erfc x = e^(-x^2) / (x sqrt pi) * 1/(1 + v/(1 + 2v/(1 + 3v/(1 + ...))))
+     with v = 1/(2x^2), evaluated from term 100 back. *)
+  fun erfc x =
+    if x < 0.0 then 2.0 - erfc (~x)
+    else if x < 2.0 then
+      let
+        fun series (n, term, acc) =
+          let val acc' = acc + term
+          in
+            if Real.== (acc, acc') then acc
+            else series (n + 1.0, term * 2.0 * x * x / (2.0 * n + 3.0), acc')
+          end
+      in
+        1.0 - 2.0 / Math.sqrt pi * Math.exp (~(x * x)) * series (0.0, x, 0.0)
+      end
+    else
+      let
+        val v = 0.5 / (x * x)
+        fun back (k, acc) =
+          if k < 1 then acc else back (k - 1, 1.0 + real k * v / acc)
+      in
+        Math.exp (~(x * x)) / (x * Math.sqrt pi * back (100, 1.0))
+      end
 
   (* ---- distributions ---- *)
 
@@ -131,7 +145,8 @@ struct
 
     fun cdf (par as { mu, sigma }) x =
       ( check par
-      ; 0.5 * (1.0 + erf ((x - mu) / (sigma * Math.sqrt 2.0))) )
+      (* erfc, not 1 + erf, which cancels in the lower tail *)
+      ; 0.5 * erfc ((mu - x) / (sigma * Math.sqrt 2.0)) )
 
     (* Box-Muller: two uniforms -> one standard normal. *)
     fun sample (par as { mu, sigma }) s =

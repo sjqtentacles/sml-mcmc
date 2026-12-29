@@ -162,7 +162,7 @@ make example     # build + run examples/demo.sml
 make clean
 ```
 
-Both compilers run the same strict-TDD suite (54 assertions):
+Both compilers run the same strict-TDD suite (65 assertions):
 
 - **Metropolis on a standard normal** (`logTarget = −x²/2`): after burn-in the
   empirical mean ≈ 0 and variance ≈ 1 within generous tolerances; chain shape
@@ -181,6 +181,8 @@ Both compilers run the same strict-TDD suite (54 assertions):
   directly; `dropBurnIn` trims correctly; `acceptanceRate` arithmetic is exact;
   and the empirical acceptance rate of a random-walk sampler lies strictly in
   `(0, 1)` and is reproducible.
+- **Vendored code** — `Stats.Normal.cdf` against reference values down to
+  z = −10, and `Pcg32.real01` over the whole of `[0, 1)`.
 
 All reals are compared through a tolerance (`Support.approxTol`), never
 stringified.
@@ -196,7 +198,8 @@ This library depends on **two** sibling libraries, both vendored verbatim
 - [`sml-stats`](https://github.com/sjqtentacles/sml-stats) —
   `lib/github.com/sjqtentacles/sml-stats/` (`stats.sig`, `stats.sml`,
   `stats.mlb`). The **descriptive-statistics subset** used for diagnostics
-  (`mean`, `variance`, `quantile`, the `Normal` distribution). The full
+  (`mean`, `variance`, `quantile`, the `Normal` distribution, with its own
+  `erfc`). The full
   upstream library also vendors `sml-specfun` for its t/F/chi-square tests;
   that part is intentionally not vendored here, since MCMC diagnostics never
   touch it.
