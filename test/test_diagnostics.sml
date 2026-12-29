@@ -53,6 +53,24 @@ struct
       val () = Harness.checkRaises "acceptanceRate with steps <= 0 raises"
                  (fn () => M.acceptanceRate { accepted = 0, steps = 0 })
 
+      val () = Harness.section "diagnostics: invalid arguments raise Mcmc"
+      fun rejected f = (ignore (f ()); false) handle M.Mcmc _ => true | _ => false
+      val () = Harness.check "coordinate index = dimension"
+                 (rejected (fn () => M.coordinate 2 chain))
+      val () = Harness.check "negative coordinate index"
+                 (rejected (fn () => M.coordinate ~1 chain))
+      val () = Harness.check "mean of an empty chain"
+                 (rejected (fn () => M.mean 0 (M.dropBurnIn 99 chain)))
+      val () = Harness.check "variance of an empty chain"
+                 (rejected (fn () => M.variance 0 []))
+      val () = Harness.check "variance of one point"
+                 (rejected (fn () => M.variance 0 [[1.0]]))
+      val () = checkApprox "mean of one point" (1.0, M.mean 0 [[1.0]])
+      val () = Harness.check "accepted > steps"
+                 (rejected (fn () => M.acceptanceRate { accepted = 11, steps = 10 }))
+      val () = Harness.check "accepted < 0"
+                 (rejected (fn () => M.acceptanceRate { accepted = ~1, steps = 10 }))
+
       val () = Harness.section "diagnostics: empirical acceptance rate in (0,1)"
       val seed = SplitMix64.seed 0wxFACEFEED
       val ({ accepted, ... }, _) =

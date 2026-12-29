@@ -44,10 +44,12 @@ sig
 
        logTarget     log of the (possibly unnormalized) target density at a
                      point; only differences matter, so any additive constant
-                     is fine.
+                     is fine. ~inf means outside the support; it is allowed
+                     at `init` and left on the first finite proposal. NaN or
+                     +inf at `init` raises `Mcmc`.
        proposalStdev standard deviation of the symmetric Gaussian random-walk
                      proposal, applied independently to each coordinate
-                     (must be > 0).
+                     (must be finite and > 0).
        init          the starting point (must be non-empty).
        steps         number of proposal steps to take (must be >= 0).
 
@@ -101,16 +103,19 @@ sig
 
      A chain is a `real list list`; coordinate i of every point forms a scalar
      series, summarized below. `coordinate i chain` extracts that series.
-     `dropBurnIn n chain` discards the first n points. *)
+     `dropBurnIn n chain` discards the first n points. `coordinate` (and so
+     `mean`/`variance`) raises `Mcmc` if some point has no coordinate i. *)
 
   val coordinate  : int -> real list list -> real list
   val dropBurnIn  : int -> real list list -> real list list
 
-  (* Mean / variance (sample, /(n-1)) of coordinate i across the chain. *)
+  (* Mean / variance (sample, /(n-1)) of coordinate i across the chain.
+     Raises `Mcmc` on a chain too short for it: no points for the mean, fewer
+     than two for the variance. *)
   val mean        : int -> real list list -> real
   val variance    : int -> real list list -> real
 
   (* Acceptance rate = accepted / steps, in [0, 1]. Raises `Mcmc` if
-     steps <= 0. *)
+     steps <= 0 or accepted is outside [0, steps]. *)
   val acceptanceRate : { accepted : int, steps : int } -> real
 end
