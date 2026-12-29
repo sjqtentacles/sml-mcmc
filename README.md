@@ -31,7 +31,7 @@ me (correlated) draws from this hard-to-sample distribution."
 
 ## Status
 
-- 54 assertions, green on MLton and Poly/ML.
+- 65 assertions, green on MLton and Poly/ML.
 - Basis-library + vendored `sml-prng` + vendored `sml-stats` only;
   deterministic across compilers.
 - Vendors **both** dependencies (Layout B) under `lib/github.com/sjqtentacles/`,
