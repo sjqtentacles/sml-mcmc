@@ -32,6 +32,10 @@ sig
   (* Raised by the descriptive statistics on an empty input. *)
   exception Empty
 
+  (* Raised when a parameter is outside the domain stated for it below; NaN is
+     outside every such domain. *)
+  exception BadParam of string
+
   (* ---- descriptive statistics (input lists must be non-empty) ---- *)
   val sum         : real list -> real
   val mean        : real list -> real
@@ -40,7 +44,7 @@ sig
   val stddev      : real list -> real   (* sqrt variance      *)
   val stddevPop   : real list -> real   (* sqrt variancePop   *)
   val median      : real list -> real
-  (* `quantile q xs`, q in [0,1], linear interpolation (type 7). *)
+  (* `quantile q xs`, q in [0,1] (else BadParam), linear interpolation (type 7). *)
   val quantile    : real -> real list -> real
   val minimum     : real list -> real
   val maximum     : real list -> real
@@ -49,7 +53,7 @@ sig
 
   structure Normal :
   sig
-    type param = { mu : real, sigma : real }     (* sigma > 0 *)
+    type param = { mu : real, sigma : real }     (* mu finite, sigma > 0 *)
     val pdf    : param -> real -> real
     val cdf    : param -> real -> real
     (* Box-Muller draw. *)

@@ -15,6 +15,10 @@ struct
   type rng = R.state
 
   exception Empty
+  exception BadParam of string
+
+  (* conditions are written so that a NaN parameter fails them *)
+  fun require (ok, what) = if ok then () else raise BadParam what
 
   val pi = Math.pi
 
@@ -78,10 +82,10 @@ struct
       [] => raise Empty
     | _  =>
         let
+          val () = require (q >= 0.0 andalso q <= 1.0, "quantile: q must be in [0,1]")
           val arr = Array.fromList (sorted xs)
           val n = Array.length arr
-          val qq = if q < 0.0 then 0.0 else if q > 1.0 then 1.0 else q
-          val h = real (n - 1) * qq
+          val h = real (n - 1) * q
           val lo = Real.floor h
           val frac = h - real lo
           val xl = Array.sub (arr, lo)
@@ -115,16 +119,24 @@ struct
   struct
     type param = { mu : real, sigma : real }
 
-    fun pdf { mu, sigma } x =
-      let val z = (x - mu) / sigma
+    fun check { mu, sigma } =
+      ( require (Real.isFinite mu, "Normal: mu must be finite")
+      ; require (sigma > 0.0, "Normal: sigma must be > 0") )
+
+    fun pdf (par as { mu, sigma }) x =
+      let
+        val () = check par
+        val z = (x - mu) / sigma
       in Math.exp (~0.5 * z * z) / (sigma * Math.sqrt (2.0 * pi)) end
 
-    fun cdf { mu, sigma } x =
-      0.5 * (1.0 + erf ((x - mu) / (sigma * Math.sqrt 2.0)))
+    fun cdf (par as { mu, sigma }) x =
+      ( check par
+      ; 0.5 * (1.0 + erf ((x - mu) / (sigma * Math.sqrt 2.0))) )
 
     (* Box-Muller: two uniforms -> one standard normal. *)
-    fun sample { mu, sigma } s =
+    fun sample (par as { mu, sigma }) s =
       let
+        val () = check par
         val (u1, s1) = R.real01 s
         val (u2, s2) = R.real01 s1
         (* guard ln 0 at the open end of [0,1) *)
