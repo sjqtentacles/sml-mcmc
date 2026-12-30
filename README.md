@@ -31,7 +31,7 @@ me (correlated) draws from this hard-to-sample distribution."
 
 ## Status
 
-- 41 assertions, green on MLton and Poly/ML.
+- 65 assertions, green on MLton and Poly/ML.
 - Basis-library + vendored `sml-prng` + vendored `sml-stats` only;
   deterministic across compilers.
 - Vendors **both** dependencies (Layout B) under `lib/github.com/sjqtentacles/`,
@@ -147,7 +147,8 @@ val acceptanceRate : { accepted : int, steps : int } -> real
   `mean`/`variance` then call `Stats.mean`/`Stats.variance` (sample variance,
   `/(n−1)`) on that series. `dropBurnIn n` discards the first `n` points.
   `acceptanceRate {accepted, steps}` is `accepted / steps` (raises `Mcmc` if
-  `steps ≤ 0`).
+  `steps ≤ 0` or `accepted` is outside `[0, steps]`). A coordinate index that
+  is out of range, or a chain too short for the statistic, raises `Mcmc`.
 - **Determinism.** Identical seed ⇒ identical chain, bit-for-bit, on every run
   and both compilers. There is no other source of randomness.
 
@@ -161,12 +162,13 @@ make example     # build + run examples/demo.sml
 make clean
 ```
 
-Both compilers run the same strict-TDD suite (41 assertions):
+Both compilers run the same strict-TDD suite (65 assertions):
 
 - **Metropolis on a standard normal** (`logTarget = −x²/2`): after burn-in the
   empirical mean ≈ 0 and variance ≈ 1 within generous tolerances; chain shape
   (`length = steps + 1`, head = init, every point 1-D) is checked exactly; and
-  argument validation (`steps < 0`, empty `init`, non-positive `proposalStdev`)
+  argument validation (`steps < 0`, empty `init`, non-positive or non-finite
+  `proposalStdev`, NaN or +inf `logTarget init`)
   raises.
 - **Determinism** — the same seed reproduces the **exact** same chain
   (bit-for-bit), a different seed produces a different chain, and continuing
@@ -179,6 +181,8 @@ Both compilers run the same strict-TDD suite (41 assertions):
   directly; `dropBurnIn` trims correctly; `acceptanceRate` arithmetic is exact;
   and the empirical acceptance rate of a random-walk sampler lies strictly in
   `(0, 1)` and is reproducible.
+- **Vendored code** — `Stats.Normal.cdf` against reference values down to
+  z = −10, and `Pcg32.real01` over the whole of `[0, 1)`.
 
 All reals are compared through a tolerance (`Support.approxTol`), never
 stringified.
@@ -194,7 +198,8 @@ This library depends on **two** sibling libraries, both vendored verbatim
 - [`sml-stats`](https://github.com/sjqtentacles/sml-stats) —
   `lib/github.com/sjqtentacles/sml-stats/` (`stats.sig`, `stats.sml`,
   `stats.mlb`). The **descriptive-statistics subset** used for diagnostics
-  (`mean`, `variance`, `quantile`, the `Normal` distribution). The full
+  (`mean`, `variance`, `quantile`, the `Normal` distribution, with its own
+  `erfc`). The full
   upstream library also vendors `sml-specfun` for its t/F/chi-square tests;
   that part is intentionally not vendored here, since MCMC diagnostics never
   touch it.

@@ -47,8 +47,12 @@ struct
     let
       val () = if steps < 0 then raise Mcmc "steps must be >= 0" else ()
       val () = if List.null init then raise Mcmc "init must be non-empty" else ()
-      val () = if proposalStdev <= 0.0
-               then raise Mcmc "proposalStdev must be > 0" else ()
+      val () = if Real.isFinite proposalStdev andalso proposalStdev > 0.0
+               then () else raise Mcmc "proposalStdev must be > 0"
+      (* from NaN or +inf no proposal could ever be accepted *)
+      val initLP = logTarget init
+      val () = if initLP < Real.posInf then ()
+               else raise Mcmc "logTarget init must not be NaN or +inf"
 
       (* Propose a new point: current + N(0, proposalStdev^2) per coordinate. *)
       fun propose (point, s) =
@@ -87,7 +91,7 @@ struct
             end
 
       val (chain, accepted, s') =
-        loop (steps, init, logTarget init, [], 0, s0)
+        loop (steps, init, initLP, [], 0, s0)
     in
       ({ chain = chain, accepted = accepted }, s')
     end
@@ -150,18 +154,26 @@ struct
 
   (* ---- diagnostics ---- *)
 
-  fun coordinate i chain = List.map (fn p => List.nth (p, i)) chain
+  fun coordinate i chain =
+    List.map (fn p => List.nth (p, i)) chain
+    handle Subscript => raise Mcmc "coordinate index out of range"
 
   fun dropBurnIn n chain =
     if n <= 0 then chain
     else if n >= List.length chain then []
     else List.drop (chain, n)
 
-  fun mean i chain = Stats.mean (coordinate i chain)
-  fun variance i chain = Stats.variance (coordinate i chain)
+  fun mean i chain =
+    Stats.mean (coordinate i chain)
+    handle Stats.Empty => raise Mcmc "mean of an empty chain"
+  fun variance i chain =
+    Stats.variance (coordinate i chain)
+    handle Stats.Empty => raise Mcmc "variance needs at least two points"
 
   fun acceptanceRate { accepted, steps } =
     if steps <= 0 then raise Mcmc "steps must be > 0 for an acceptance rate"
+    else if accepted < 0 orelse accepted > steps
+    then raise Mcmc "accepted must be in [0, steps]"
     else real accepted / real steps
 end
 

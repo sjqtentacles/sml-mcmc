@@ -63,6 +63,27 @@ struct
                  (fn () => M.metropolis
                     { logTarget = stdNormalLogTarget, proposalStdev = 0.0
                     , init = [0.0], steps = 10 } seed)
+      fun rejected target stdev x =
+        (ignore (M.metropolis { logTarget = target, proposalStdev = stdev
+                              , init = [x], steps = 10 } seed); false)
+        handle M.Mcmc _ => true
+      val nan = 0.0 / 0.0
+      val () = Harness.check "NaN proposalStdev raises Mcmc"
+                 (rejected stdNormalLogTarget nan 0.0)
+      val () = Harness.check "infinite proposalStdev raises Mcmc"
+                 (rejected stdNormalLogTarget Real.posInf 0.0)
+      val () = Harness.check "NaN logTarget init raises Mcmc"
+                 (rejected (fn xs => Math.ln (List.hd xs)) 1.0 ~1.0)
+      val () = Harness.check "+inf logTarget init raises Mcmc"
+                 (rejected (fn _ => Real.posInf) 1.0 0.0)
+      (* exponential density on x > 0, started outside its support *)
+      fun expLogTarget xs =
+        let val x = List.hd xs in if x > 0.0 then ~x else Real.negInf end
+      val (expChain, _) =
+        M.metropolis { logTarget = expLogTarget, proposalStdev = 1.0
+                     , init = [~1.0], steps = 200 } seed
+      val () = Harness.check "-inf logTarget init is allowed and left"
+                 (List.hd (List.last expChain) > 0.0)
 
       val () = Harness.section "metropolis: zero steps -> just the init point"
       val (c0, _) =
